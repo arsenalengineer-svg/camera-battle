@@ -32,7 +32,7 @@ p{margin:0;opacity:.8;max-width:440px;font-size:15px}
 input{font:inherit;font-size:28px;font-weight:800;letter-spacing:8px;text-align:center;width:200px;padding:10px;border-radius:12px;border:2px solid #34405a;background:#0c1220;color:#fff;direction:ltr}
 .code{font-size:56px;font-weight:900;letter-spacing:12px;direction:ltr;color:#ffd23f}
 .small{font-size:13px;opacity:.65}
-#err{color:#ff8a8a;font-size:14px;min-height:20px}
+#errBox{color:#ff8a8a;font-size:14px;min-height:20px}
 /* HUD */
 #hud{position:fixed;inset:0;display:none;z-index:10;pointer-events:none}
 #hud.on{display:block}
@@ -83,7 +83,7 @@ input{font:inherit;font-size:28px;font-weight:800;letter-spacing:8px;text-align:
     <button class="big alt" id="bSolo" style="min-width:160px;font-size:15px;padding:10px 18px">تدريب لحالي</button>
     <button class="big alt" id="bFull" style="min-width:160px;font-size:15px;padding:10px 18px">⛶ ملء الشاشة</button>
   </div>
-  <div id="err"></div>
+  <div id="errBox"></div>
   <p class="small">شغّلها من سفاري، واسمح بالكاميرا. الأفضل التلفونين على نفس الواي فاي.</p>
 </section>
 
@@ -133,7 +133,7 @@ input{font:inherit;font-size:28px;font-weight:800;letter-spacing:8px;text-align:
   <div class="bar" id="meBox">أنا <div class="hp"><i id="meHp"></i></div> <span id="meN">100</span></div>
   <div class="bar" id="opBox">الخصم <div class="hp"><i id="opHp"></i></div> <span id="opN">100</span></div>
   <div id="score">0 : 0</div>
-  <div id="dbg" style="position:absolute;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:11px;opacity:.75;background:#0008;padding:2px 8px;border-radius:6px;direction:ltr;white-space:nowrap;pointer-events:none"></div>
+  <div id="dbgLine" style="position:absolute;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:11px;opacity:.75;background:#0008;padding:2px 8px;border-radius:6px;direction:ltr;white-space:nowrap;pointer-events:none"></div>
   <div id="cross"></div>
   <div id="ammo">12 / 12</div>
   <button id="reload">تعبئة</button>
@@ -162,7 +162,7 @@ let lastDetect=0,lastSeen=0;const dbg={mode:"-",n:0,seen:0,fps:0,t:0};
 /* ---------- screens ---------- */
 function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id===id));$("hud").classList.toggle("on",!id)}
 function flash(t,ms=1200,color="#fff"){const m=$("msg");m.textContent=t;m.style.color=color;clearTimeout(flash.t);flash.t=setTimeout(()=>m.textContent="",ms)}
-function err(t){$("err").textContent=t}
+function err(t){$("errBox").textContent=t}
 
 /* ---------- audio ---------- */
 let ac=null;
@@ -417,7 +417,7 @@ function render(now){
 }
 
 function loop(now){detect(now);render(now);
-  if(now-dbg.t>1000){dbg.fps=dbg.n;dbg.n=0;dbg.t=now;const e=$("dbg");if(e)e.textContent=`${dbg.mode} · ${dbg.fps}/s · people ${dbg.seen} · mask ${maskOn?"on":"off"} · cam ${video.videoWidth}x${video.videoHeight} · view ${vw_()}x${vh_()}`}
+  if(now-dbg.t>1000){dbg.fps=dbg.n;dbg.n=0;dbg.t=now;const e=$("dbgLine");if(e)e.textContent=`${dbg.mode} · ${dbg.fps}/s · people ${dbg.seen} · mask ${maskOn?"on":"off"} · cam ${video.videoWidth}x${video.videoHeight} · view ${vw_()}x${vh_()}`}
   requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 
