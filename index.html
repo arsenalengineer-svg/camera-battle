@@ -95,6 +95,8 @@ input{font:inherit;font-size:28px;font-weight:800;letter-spacing:8px;text-align:
 <section id="loadS" class="screen">
   <h1 style="font-size:28px">أجهّز الكاميرا والذكاء…</h1>
   <p id="loadTxt">أول مرة تاخذ شوي</p>
+  <p class="small" id="loadSec"></p>
+  <button class="big alt" data-back style="min-width:140px;font-size:14px;padding:8px 16px">إلغاء</button>
 </section>
 
 <section id="end" class="screen">
@@ -157,17 +159,23 @@ async function startCamera(){
   const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}}});
   video.srcObject=s;await video.play();
 }
+const wait=(p,ms,msg)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error(msg)),ms))]);
 async function loadModel(){
   if(pose)return;
-  $("loadTxt").textContent="أحمّل نموذج كشف الجسم…";
-  const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-  const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:d},runningMode:"VIDEO",numPoses:2,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
-  try{pose=await PoseLandmarker.createFromOptions(fs,opts("GPU"))}catch(e){pose=await PoseLandmarker.createFromOptions(fs,opts("CPU"))}
+  const t0=Date.now(),tick=setInterval(()=>$("loadSec").textContent=Math.round((Date.now()-t0)/1000)+" ث",500);
+  try{
+    $("loadTxt").textContent="٢/٣ أحمّل محرك الذكاء…";
+    const fs=await wait(FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"),40000,"تحميل المحرك طوّل");
+    const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:d},runningMode:"VIDEO",numPoses:2,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
+    $("loadTxt").textContent="٣/٣ أحمّل نموذج كشف الجسم…";
+    try{pose=await wait(PoseLandmarker.createFromOptions(fs,opts("GPU")),25000,"gpu")}
+    catch(e){$("loadTxt").textContent="٣/٣ أجرب الطريقة الثانية (CPU)…";pose=await wait(PoseLandmarker.createFromOptions(fs,opts("CPU")),40000,"تحميل النموذج طوّل")}
+  }finally{clearInterval(tick)}
 }
 async function prepare(){
-  show("loadS");
-  try{await startCamera()}catch(e){show("home");err(e.name==="NotAllowedError"?"لازم تسمح للكاميرا من إعدادات سفاري.":(e.message||"ما قدرت أشغّل الكاميرا."));throw e}
-  try{await loadModel()}catch(e){show("home");err("ما قدرت أحمّل نموذج كشف الجسم. تأكد من الإنترنت.");throw e}
+  show("loadS");$("loadTxt").textContent="١/٣ أشغّل الكاميرا…";
+  try{await wait(startCamera(),60000,"الكاميرا ما ردت. سكّر الصفحة وافتحها من جديد.")}catch(e){show("home");err(e.name==="NotAllowedError"?"لازم تسمح للكاميرا من إعدادات سفاري.":(e.message||"ما قدرت أشغّل الكاميرا."));throw e}
+  try{await loadModel()}catch(e){show("home");err("ما قدرت أحمّل نموذج كشف الجسم ("+(e.message||e)+"). جرّب واي فاي ثاني أو حدّث الصفحة.");throw e}
 }
 
 /* ---------- projection (video -> screen, object-fit: cover) ---------- */
