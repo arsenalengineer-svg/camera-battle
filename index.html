@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>معركة الكاميرا</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--red:#ff2d3d;--blue:#2f7bff;--ink:#fff;--glass:rgba(10,14,22,.55)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:#05070b;color:var(--ink);font-family:Cairo,system-ui,sans-serif;overflow:hidden;touch-action:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+#cam,#fx{position:fixed;inset:0;width:100%;height:100%}
+#cam{object-fit:cover;background:#111}
+#fx{pointer-events:none}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));background:radial-gradient(circle at 50% 30%,#1b2a4a 0,#05070b 70%);text-align:center;z-index:20}
+.screen.on{display:flex}
+h1{margin:0;font-size:clamp(34px,7vw,56px);font-weight:900;line-height:1.05}
+h1 b{color:var(--red)}
+p{margin:0;opacity:.8;max-width:440px;font-size:15px}
+.big{min-width:240px;padding:14px 22px;border-radius:14px;background:var(--blue);font-weight:800;font-size:18px}
+.big.alt{background:#222b3a}
+.big.red{background:var(--red)}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+input{font:inherit;font-size:28px;font-weight:800;letter-spacing:8px;text-align:center;width:200px;padding:10px;border-radius:12px;border:2px solid #34405a;background:#0c1220;color:#fff;direction:ltr}
+.code{font-size:56px;font-weight:900;letter-spacing:12px;direction:ltr;color:#ffd23f}
+.small{font-size:13px;opacity:.65}
+#err{color:#ff8a8a;font-size:14px;min-height:20px}
+/* HUD */
+#hud{position:fixed;inset:0;display:none;z-index:10;pointer-events:none}
+#hud.on{display:block}
+#hud *{pointer-events:auto}
+.bar{position:absolute;top:calc(10px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;background:var(--glass);padding:6px 12px;border-radius:12px;font-weight:800;font-size:14px}
+#meBox{right:calc(12px + env(safe-area-inset-right))}
+#opBox{left:calc(12px + env(safe-area-inset-left))}
+.hp{width:110px;height:10px;border-radius:6px;background:#ffffff26;overflow:hidden}
+.hp i{display:block;height:100%;width:100%;background:#3ee07a;transition:width .2s}
+#opBox .hp i{background:var(--red)}
+#score{position:absolute;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--glass);padding:4px 14px;border-radius:12px;font-weight:900;font-size:20px;direction:ltr}
+#cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:none!important}
+#cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 3px #000}
+#cross:before{left:21px;top:0;width:2px;height:44px}
+#cross:after{top:21px;left:0;height:2px;width:44px}
+#cross.lock:before,#cross.lock:after{background:var(--red)}
+#fire{position:absolute;right:calc(26px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:96px;height:96px;border-radius:50%;background:rgba(255,45,61,.75);border:3px solid #fff;font-weight:900;font-size:16px}
+#fire:active{transform:scale(.93)}
+#reload{position:absolute;right:calc(134px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom));width:62px;height:62px;border-radius:50%;background:var(--glass);border:2px solid #fff9;font-size:12px;font-weight:800}
+#ammo{position:absolute;right:calc(26px + env(safe-area-inset-right));bottom:calc(136px + env(safe-area-inset-bottom));background:var(--glass);padding:4px 12px;border-radius:10px;font-weight:900;font-size:18px;direction:ltr}
+#fire2{position:absolute;left:calc(26px + env(safe-area-inset-left));bottom:calc(30px + env(safe-area-inset-bottom));width:80px;height:80px;border-radius:50%;background:rgba(255,45,61,.55);border:2px solid #fffa;font-weight:900;font-size:14px}
+#quit{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(54px + env(safe-area-inset-top));background:var(--glass);padding:4px 10px;border-radius:10px;font-size:12px;font-weight:800}
+#msg{position:fixed;left:50%;top:32%;transform:translate(-50%,-50%);font-size:clamp(28px,7vw,60px);font-weight:900;text-shadow:0 3px 14px #000;z-index:12;pointer-events:none;white-space:nowrap}
+#hurt{position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0;background:radial-gradient(circle,transparent 35%,rgba(255,0,20,.75) 100%);transition:opacity .35s}
+#dead{position:fixed;inset:0;pointer-events:none;z-index:9;display:none;background:rgba(160,0,10,.45)}
+#rot{display:none}
+@media (orientation:portrait){#hud.on~#rot{display:flex;position:fixed;inset:auto 0 calc(170px + env(safe-area-inset-bottom));justify-content:center;z-index:11;pointer-events:none}#rot span{background:var(--glass);padding:6px 14px;border-radius:10px;font-size:13px}}
+#end h1{font-size:clamp(48px,12vw,90px);letter-spacing:2px}
+#end.win{background:radial-gradient(circle at 50% 30%,#1f5bd6 0,#06122e 75%)}
+#end.lose{background:radial-gradient(circle at 50% 30%,#7a0d16 0,#14040a 75%)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="fx"></canvas>
+<div id="hurt"></div><div id="dead"></div>
+
+<section id="home" class="screen on">
+  <h1>معركة <b>الكاميرا</b></h1>
+  <p>ليزر تاغ بالتلفونات: صوّب على خصمك الحقيقي من الكاميرا. الراس ٣٥ ضرر، الجسم ١٥. أول واحد يفوز بـ٣ جولات ياخذ المعركة.</p>
+  <div class="row">
+    <button class="big" id="bHost">إنشاء غرفة</button>
+    <button class="big alt" id="bJoin">انضمام بكود</button>
+  </div>
+  <button class="big alt" id="bSolo" style="min-width:160px;font-size:15px;padding:10px 18px">تدريب لحالي</button>
+  <div id="err"></div>
+  <p class="small">شغّلها من سفاري، واسمح بالكاميرا. الأفضل التلفونين على نفس الواي فاي.</p>
+</section>
+
+<section id="hostS" class="screen">
+  <p>عط خصمك هالكود:</p>
+  <div class="code" id="codeOut">----</div>
+  <p id="hostState">أنتظر الخصم يدخل…</p>
+  <button class="big alt" data-back>رجوع</button>
+</section>
+
+<section id="joinS" class="screen">
+  <p>اكتب كود الغرفة:</p>
+  <input id="codeIn" inputmode="numeric" maxlength="4" placeholder="0000">
+  <button class="big" id="bGo">دخول</button>
+  <div id="joinState" class="small"></div>
+  <button class="big alt" data-back>رجوع</button>
+</section>
+
+<section id="loadS" class="screen">
+  <h1 style="font-size:28px">أجهّز الكاميرا والذكاء…</h1>
+  <p id="loadTxt">أول مرة تاخذ شوي</p>
+</section>
+
+<section id="end" class="screen">
+  <h1 id="endT">VICTORY</h1>
+  <p id="endS" style="font-size:22px;font-weight:800"></p>
+  <div class="row">
+    <button class="big red" id="bAgain">جولة ثانية</button>
+    <button class="big alt" id="bHome">الرئيسية</button>
+  </div>
+</section>
+
+<div id="hud">
+  <div class="bar" id="meBox">أنا <div class="hp"><i id="meHp"></i></div> <span id="meN">100</span></div>
+  <div class="bar" id="opBox">الخصم <div class="hp"><i id="opHp"></i></div> <span id="opN">100</span></div>
+  <div id="score">0 : 0</div>
+  <div id="cross"></div>
+  <div id="ammo">12 / 12</div>
+  <button id="reload">تعبئة</button>
+  <button id="fire">إطلاق</button>
+  <button id="fire2">إطلاق</button>
+  <button id="quit">خروج</button>
+</div>
+<div id="rot"><span>لف التلفون بالعرض لتجربة أحسن</span></div>
+<div id="msg"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module">
+import {PoseLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const $=id=>document.getElementById(id);
+const PREFIX="qattan-camtag-v1-";
+const WIN_ROUNDS=3, MAXHP=100, MAG=12, HEAD=35, BODY=15;
+const video=$("cam"), cv=$("fx"), ctx=cv.getContext("2d");
+
+let pose=null, peer=null, conn=null, solo=false;
+let st={me:MAXHP,op:MAXHP,ammo:MAG,reloading:false,myW:0,opW:0,alive:true,playing:false,last:0};
+let people=[];       // projected skeletons this frame
+let marks=[];        // hit markers
+let lastDetect=0;
+
+/* ---------- screens ---------- */
+function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id===id));$("hud").classList.toggle("on",!id)}
+function flash(t,ms=1200,color="#fff"){const m=$("msg");m.textContent=t;m.style.color=color;clearTimeout(flash.t);flash.t=setTimeout(()=>m.textContent="",ms)}
+function err(t){$("err").textContent=t}
+
+/* ---------- audio ---------- */
+let ac=null;
+function audio(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}ac?.resume?.()}
+function noise(dur,freq,gain,type="bandpass"){
+  if(!ac)return;const n=ac.sampleRate*dur,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+  const s=ac.createBufferSource();s.buffer=b;const f=ac.createBiquadFilter();f.type=type;f.frequency.value=freq;
+  const g=ac.createGain();g.gain.value=gain;s.connect(f).connect(g).connect(ac.destination);s.start()}
+function beep(freq,dur,gain=.15){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=freq;o.type="square";g.gain.setValueAtTime(gain,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+dur);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+dur)}
+const sfx={shot:()=>noise(.18,900,1.2),empty:()=>beep(220,.06,.08),hit:()=>beep(1400,.07,.12),head:()=>{beep(1800,.06,.14);setTimeout(()=>beep(2400,.08,.12),60)},hurt:()=>noise(.3,250,1.4,"lowpass"),reload:()=>{beep(500,.05);setTimeout(()=>beep(800,.05),300)}};
+
+/* ---------- camera + model ---------- */
+async function startCamera(){
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error("المتصفح ما يدعم الكاميرا. افتح الرابط من سفاري (https).");
+  const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}}});
+  video.srcObject=s;await video.play();
+}
+async function loadModel(){
+  if(pose)return;
+  $("loadTxt").textContent="أحمّل نموذج كشف الجسم…";
+  const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:d},runningMode:"VIDEO",numPoses:2,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
+  try{pose=await PoseLandmarker.createFromOptions(fs,opts("GPU"))}catch(e){pose=await PoseLandmarker.createFromOptions(fs,opts("CPU"))}
+}
+async function prepare(){
+  show("loadS");
+  try{await startCamera()}catch(e){show("home");err(e.name==="NotAllowedError"?"لازم تسمح للكاميرا من إعدادات سفاري.":(e.message||"ما قدرت أشغّل الكاميرا."));throw e}
+  try{await loadModel()}catch(e){show("home");err("ما قدرت أحمّل نموذج كشف الجسم. تأكد من الإنترنت.");throw e}
+}
+
+/* ---------- projection (video -> screen, object-fit: cover) ---------- */
+function proj(){const W=innerWidth,H=innerHeight,vw=video.videoWidth||W,vh=video.videoHeight||H,s=Math.max(W/vw,H/vh);return{s,ox:(W-vw*s)/2,oy:(H-vh*s)/2,vw,vh}}
+
+function detect(now){
+  if(!pose||video.readyState<2||now-lastDetect<55)return;
+  lastDetect=now;
+  let r;try{r=pose.detectForVideo(video,now)}catch(e){return}
+  const p=proj();
+  people=(r.landmarks||[]).map(lm=>lm.map(k=>({x:p.ox+k.x*p.vw*p.s,y:p.oy+k.y*p.vh*p.s,v:k.visibility??1})));
+}
+
+/* ---------- geometry ---------- */
+const ok=k=>k&&k.v>.45;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function segDist(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy||1;let t=((p.x-a.x)*dx+(p.y-a.y)*dy)/l;t=Math.max(0,Math.min(1,t));return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)}
+function inPoly(p,pts){let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c}return c}
+function body(P){
+  const ls=P[11],rs=P[12],lh=P[23],rh=P[24];
+  const sw=ok(ls)&&ok(rs)?dist(ls,rs):null;
+  const unit=Math.max(sw||0,40);
+  let head=null;
+  if(ok(P[0])){head={x:P[0].x,y:P[0].y-unit*.08,r:Math.max(unit*.42,18)}}
+  else if(ok(P[7])&&ok(P[8])){head={x:(P[7].x+P[8].x)/2,y:(P[7].y+P[8].y)/2,r:Math.max(dist(P[7],P[8])*.75,18)}}
+  let torso=null;
+  if(ok(ls)&&ok(rs)){
+    const hl=ok(lh)?lh:{x:ls.x,y:ls.y+unit*1.6},hr=ok(rh)?rh:{x:rs.x,y:rs.y+unit*1.6};
+    torso=[ls,rs,hr,hl];
+  }
+  const limbs=[[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28]].filter(([a,b])=>ok(P[a])&&ok(P[b])).map(([a,b])=>[P[a],P[b]]);
+  return{head,torso,limbs,unit};
+}
+function hitTest(pt){
+  let best=null;
+  for(const P of people){
+    const b=body(P);
+    if(b.head&&dist(pt,b.head)<=b.head.r*1.05)return{head:true,b};
+    if(b.torso&&inPoly(pt,b.torso))best=best||{head:false,b};
+    for(const[a,c]of b.limbs)if(segDist(pt,a,c)<b.unit*.2)best=best||{head:false,b};
+  }
+  return best;
+}
+
+/* ---------- soldier overlay ---------- */
+function drawSoldier(P,isTarget){
+  const b=body(P),u=b.unit;
+  ctx.lineCap="round";ctx.lineJoin="round";
+  // limbs
+  for(const[a,c]of b.limbs){ctx.strokeStyle="#3b4250";ctx.lineWidth=u*.32;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(c.x,c.y);ctx.stroke();
+    ctx.strokeStyle="#5a6272";ctx.lineWidth=u*.18;ctx.stroke()}
+  // torso armour
+  if(b.torso){const[ls,rs,hr,hl]=b.torso;
+    ctx.fillStyle="#2b313c";ctx.strokeStyle=isTarget?"#ff2d3d":"#8a93a3";ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(ls.x,ls.y);ctx.lineTo(rs.x,rs.y);ctx.lineTo(hr.x,hr.y);ctx.lineTo(hl.x,hl.y);ctx.closePath();ctx.globalAlpha=.82;ctx.fill();ctx.globalAlpha=1;ctx.stroke();
+    // vest plates
+    const cx=(ls.x+rs.x+hr.x+hl.x)/4,cy=(ls.y+rs.y+hr.y+hl.y)/4;
+    ctx.fillStyle="#454d5c";ctx.fillRect(cx-u*.3,cy-u*.35,u*.25,u*.3);ctx.fillRect(cx+u*.05,cy-u*.35,u*.25,u*.3);
+  }
+  // helmet + visor
+  if(b.head){const h=b.head;
+    ctx.fillStyle="#1d222b";ctx.beginPath();ctx.arc(h.x,h.y,h.r,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#3a414e";ctx.beginPath();ctx.arc(h.x,h.y-h.r*.15,h.r*1.08,Math.PI,0);ctx.fill();
+    ctx.fillStyle=isTarget?"#ff2d3d":"#ff5a3c";ctx.shadowColor="#ff2d3d";ctx.shadowBlur=14;
+    ctx.fillRect(h.x-h.r*.7,h.y-h.r*.08,h.r*1.4,h.r*.28);ctx.shadowBlur=0;
+    // opponent HP over head
+    {const w=h.r*2.6,y=h.y-h.r*1.7;ctx.fillStyle="#0009";ctx.fillRect(h.x-w/2,y,w,8);ctx.fillStyle="#ff2d3d";ctx.fillRect(h.x-w/2,y,w*Math.max(st.op,0)/MAXHP,8)}
+  }
+}
+
+function render(now){
+  const W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
+  if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  if(!st.playing&&!solo)return;
+  const c={x:W/2,y:H/2},h=hitTest(c);
+  $("cross").classList.toggle("lock",!!h);
+  for(const P of people)drawSoldier(P,!!h);
+  marks=marks.filter(m=>now-m.t<350);
+  for(const m of marks){ctx.strokeStyle=m.head?"#ffd23f":"#fff";ctx.lineWidth=3;const s=12;ctx.beginPath();
+    ctx.moveTo(c.x-s,c.y-s);ctx.lineTo(c.x-s/2,c.y-s/2);ctx.moveTo(c.x+s,c.y-s);ctx.lineTo(c.x+s/2,c.y-s/2);
+    ctx.moveTo(c.x-s,c.y+s);ctx.lineTo(c.x-s/2,c.y+s/2);ctx.moveTo(c.x+s,c.y+s);ctx.lineTo(c.x+s/2,c.y+s/2);ctx.stroke();
+    ctx.fillStyle=m.head?"#ffd23f":"#fff";ctx.font="900 20px Cairo";ctx.textAlign="center";ctx.fillText("-"+m.d,c.x+40,c.y-30-(now-m.t)/8)}
+  if(st.muzzle&&now-st.muzzle<70){ctx.fillStyle="rgba(255,220,120,.35)";ctx.fillRect(0,0,W,H)}
+}
+
+function loop(now){detect(now);render(now);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+/* ---------- HUD ---------- */
+function hud(){
+  $("meHp").style.width=Math.max(st.me,0)+"%";$("meN").textContent=Math.max(st.me,0);
+  $("opHp").style.width=Math.max(st.op,0)+"%";$("opN").textContent=Math.max(st.op,0);
+  $("ammo").textContent=st.reloading?"…":`${st.ammo} / ${MAG}`;
+  $("score").textContent=`${st.opW} : ${st.myW}`;
+  $("opBox").style.display=solo?"none":"";$("meBox").style.display=solo?"none":"";
+  $("score").style.display=solo?"none":"";
+}
+
+/* ---------- shooting ---------- */
+function fire(){
+  audio();
+  if(!st.playing&&!solo)return;
+  if(!st.alive)return;
+  const now=performance.now();
+  if(now-st.last<260)return;
+  if(st.reloading)return;
+  if(st.ammo<=0){sfx.empty();reload();return}
+  st.last=now;st.ammo--;st.muzzle=now;sfx.shot();
+  const h=hitTest({x:innerWidth/2,y:innerHeight/2});
+  if(h){const d=h.head?HEAD:BODY;marks.push({t:now,head:h.head,d});setTimeout(()=>h.head?sfx.head():sfx.hit(),40);
+    if(solo){st.op-=d;if(st.op<=0){flash("تم! 🎯",900,"#ffd23f");st.op=MAXHP}}
+    else send({t:"hit",d,head:h.head})}
+  if(st.ammo===0)setTimeout(reload,250);
+  hud();
+}
+function reload(){if(st.reloading||st.ammo===MAG)return;st.reloading=true;sfx.reload();hud();setTimeout(()=>{st.ammo=MAG;st.reloading=false;hud()},1500)}
+for(const id of["fire","fire2"])$(id).addEventListener("pointerdown",e=>{e.preventDefault();fire()});
+$("reload").addEventListener("pointerdown",e=>{e.preventDefault();audio();reload()});
+$("quit").onclick=()=>{leave();show("home")};
+
+/* ---------- networking ---------- */
+function send(m){try{conn?.open&&conn.send(m)}catch(e){}}
+function onMsg(m){
+  if(!m||typeof m!=="object")return;
+  if(m.t==="hit"&&st.playing&&st.alive){
+    st.me-=Math.max(0,Math.min(50,+m.d||0));sfx.hurt();
+    const hu=$("hurt");hu.style.transition="none";hu.style.opacity=1;requestAnimationFrame(()=>{hu.style.transition="opacity .45s";hu.style.opacity=0});
+    if(m.head)flash("طلقة راس!",700,"#ff5a5a");
+    send({t:"hp",hp:Math.max(st.me,0)});
+    if(st.me<=0){st.alive=false;st.opW++;send({t:"down"});roundOver(false)}
+    hud();
+  }else if(m.t==="hp"){st.op=Math.max(0,Math.min(MAXHP,+m.hp||0));hud()}
+  else if(m.t==="down"){st.myW++;st.op=0;hud();roundOver(true)}
+  else if(m.t==="again"){newMatch(false)}
+  else if(m.t==="bye"){flash("الخصم طلع",1500);setTimeout(()=>{leave();show("home");err("الخصم قطع الاتصال.")},1200)}
+}
+function roundOver(won){
+  st.playing=false;
+  $("dead").style.display=won?"none":"block";
+  flash(won?"قتلته! 💥":"انقتلت ☠️",1500,won?"#3ee07a":"#ff5a5a");
+  hud();
+  if(st.myW>=WIN_ROUNDS||st.opW>=WIN_ROUNDS){setTimeout(()=>endMatch(st.myW>=WIN_ROUNDS),1600);return}
+  setTimeout(countdown,1700);
+}
+function countdown(){
+  st.me=MAXHP;st.op=MAXHP;st.ammo=MAG;st.reloading=false;st.alive=true;hud();$("dead").style.display="none";
+  let n=3;const tick=()=>{if(n>0){flash(String(n),900,"#ffd23f");beep(600,.08);n--;setTimeout(tick,1000)}else{flash("يلا!",700,"#3ee07a");beep(1000,.15);st.playing=true}};tick();
+}
+function endMatch(won){
+  st.playing=false;$("dead").style.display="none";
+  const e=$("end");e.className="screen on "+(won?"win":"lose");
+  $("endT").textContent=won?"VICTORY":"DEFEAT";$("endS").textContent=`أنت ${st.myW} – ${st.opW} الخصم`;
+  show("end");if(won){beep(880,.15);setTimeout(()=>beep(1320,.25),160)}
+}
+function newMatch(tell){st.myW=0;st.opW=0;show(null);hud();if(tell)send({t:"again"});countdown()}
+$("bAgain").onclick=()=>{audio();if(solo){show(null);return}newMatch(true)};
+$("bHome").onclick=()=>{leave();show("home")};
+
+function wire(c){
+  conn=c;
+  c.on("data",onMsg);
+  c.on("close",()=>{if(st.playing||$("hud").classList.contains("on")){flash("انقطع الاتصال",1500);setTimeout(()=>{leave();show("home");err("انقطع الاتصال بالخصم.")},1300)}});
+  c.on("open",()=>{solo=false;show(null);hud();newMatch(false)});
+}
+function leave(){
+  try{send({t:"bye"})}catch(e){}
+  st.playing=false;solo=false;
+  try{conn?.close()}catch(e){}conn=null;
+  try{peer?.destroy()}catch(e){}peer=null;
+  people=[];$("dead").style.display="none";
+}
+
+$("bHost").onclick=async()=>{
+  audio();err("");
+  try{await prepare()}catch(e){return}
+  const code=String(Math.floor(1000+Math.random()*9000));
+  $("codeOut").textContent=code;$("hostState").textContent="أنتظر الخصم يدخل…";show("hostS");
+  if(typeof Peer==="undefined"){$("hostState").textContent="ما قدرت أحمّل مكتبة الاتصال.";return}
+  peer=new Peer(PREFIX+code);
+  peer.on("connection",c=>{if(conn){c.close();return}$("hostState").textContent="دخل الخصم! نبدأ…";wire(c)});
+  peer.on("error",e=>{$("hostState").textContent=e.type==="unavailable-id"?"الكود مستخدم، ارجع وسوّ غرفة ثانية.":"خطأ اتصال: "+e.type});
+};
+$("bJoin").onclick=()=>{audio();err("");$("joinState").textContent="";show("joinS");setTimeout(()=>$("codeIn").focus(),100)};
+$("bGo").onclick=async()=>{
+  audio();
+  const code=$("codeIn").value.replace(/\D/g,"");
+  if(code.length!==4){$("joinState").textContent="الكود ٤ أرقام.";return}
+  try{await prepare()}catch(e){return}
+  show("joinS");$("joinState").textContent="أتصل…";
+  if(typeof Peer==="undefined"){$("joinState").textContent="ما قدرت أحمّل مكتبة الاتصال.";return}
+  peer=new Peer();
+  peer.on("open",()=>{const c=peer.connect(PREFIX+code,{reliable:true});wire(c);
+    setTimeout(()=>{if(!c.open)$("joinState").textContent="ما رد أحد. تأكد من الكود وإن الخصم فاتح الغرفة."},9000)});
+  peer.on("error",e=>{$("joinState").textContent=e.type==="peer-unavailable"?"ما في غرفة بهالكود.":"خطأ اتصال: "+e.type});
+};
+$("bSolo").onclick=async()=>{
+  audio();err("");
+  try{await prepare()}catch(e){return}
+  solo=true;st.ammo=MAG;st.op=MAXHP;st.alive=true;show(null);hud();flash("صوّب على أي شخص",1500);
+};
+document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{leave();show("home")});
+addEventListener("pagehide",()=>send({t:"bye"}));
+// keyboard for testing on desktop
+addEventListener("keydown",e=>{if(e.code==="Space")fire();if(e.key==="r")reload()});
+hud();
+</script>
+</body>
+</html>
