@@ -132,6 +132,7 @@ input{font:inherit;font-size:28px;font-weight:800;letter-spacing:8px;text-align:
   <div class="bar" id="meBox">أنا <div class="hp"><i id="meHp"></i></div> <span id="meN">100</span></div>
   <div class="bar" id="opBox">الخصم <div class="hp"><i id="opHp"></i></div> <span id="opN">100</span></div>
   <div id="score">0 : 0</div>
+  <div id="dbg" style="position:absolute;left:50%;bottom:calc(6px + env(safe-area-inset-bottom));transform:translateX(-50%);font-size:11px;opacity:.75;background:#0008;padding:2px 8px;border-radius:6px;direction:ltr;white-space:nowrap;pointer-events:none"></div>
   <div id="cross"></div>
   <div id="ammo">12 / 12</div>
   <button id="reload">تعبئة</button>
@@ -155,7 +156,7 @@ let pose=null, peer=null, conn=null, solo=false;
 let st={me:MAXHP,op:MAXHP,ammo:MAG,reloading:false,myW:0,opW:0,alive:true,playing:false,last:0};
 let people=[];       // projected skeletons this frame
 let marks=[];        // hit markers
-let lastDetect=0;
+let lastDetect=0,lastSeen=0;const dbg={mode:"-",n:0,seen:0,fps:0,t:0};
 
 /* ---------- screens ---------- */
 function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id===id));$("hud").classList.toggle("on",!id)}
@@ -186,10 +187,10 @@ async function loadModel(){
   try{
     $("loadTxt").textContent="٢/٣ أحمّل محرك الذكاء…";
     const fs=await wait(FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"),40000,"تحميل المحرك طوّل");
-    const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",delegate:d},runningMode:"VIDEO",numPoses:2,outputSegmentationMasks:true,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
+    const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",delegate:d},runningMode:"VIDEO",numPoses:2,outputSegmentationMasks:true,minPoseDetectionConfidence:.3,minPosePresenceConfidence:.3,minTrackingConfidence:.3});
     $("loadTxt").textContent="٣/٣ أحمّل نموذج كشف الجسم…";
-    try{pose=await wait(PoseLandmarker.createFromOptions(fs,opts("GPU")),25000,"gpu")}
-    catch(e){$("loadTxt").textContent="٣/٣ أجرب الطريقة الثانية (CPU)…";pose=await wait(PoseLandmarker.createFromOptions(fs,opts("CPU")),40000,"تحميل النموذج طوّل")}
+    try{pose=await wait(PoseLandmarker.createFromOptions(fs,opts("GPU")),25000,"gpu");dbg.mode="GPU"}
+    catch(e){$("loadTxt").textContent="٣/٣ أجرب الطريقة الثانية (CPU)…";pose=await wait(PoseLandmarker.createFromOptions(fs,opts("CPU")),40000,"تحميل النموذج طوّل");dbg.mode="CPU"}
   }finally{clearInterval(tick)}
 }
 async function prepare(){
@@ -231,6 +232,9 @@ function detect(now){
   if(!pose||video.readyState<2||now-lastDetect<50)return;
   lastDetect=now;
   let r;try{r=pose.detectForVideo(video,now)}catch(e){return}
+  dbg.n++;const got=(r.landmarks||[]).length;
+  if(!got&&now-lastSeen<500){try{r.segmentationMasks?.forEach(m=>m.close())}catch(e){}return}
+  if(got)lastSeen=now;dbg.seen=got;
   try{buildMask(r.segmentationMasks)}catch(e){maskOn=false}
   try{r.segmentationMasks?.forEach(m=>m.close())}catch(e){}
   const p=proj();
@@ -319,7 +323,9 @@ function render(now){
   if(st.muzzle&&now-st.muzzle<70){ctx.fillStyle="rgba(255,220,120,.35)";ctx.fillRect(0,0,W,H)}
 }
 
-function loop(now){detect(now);render(now);requestAnimationFrame(loop)}
+function loop(now){detect(now);render(now);
+  if(now-dbg.t>1000){dbg.fps=dbg.n;dbg.n=0;dbg.t=now;const e=$("dbg");if(e)e.textContent=`${dbg.mode} · ${dbg.fps}/s · people ${dbg.seen} · mask ${maskOn?"on":"off"} · cam ${video.videoWidth}x${video.videoHeight} · view ${vw_()}x${vh_()}`}
+  requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 
 /* ---------- HUD ---------- */
