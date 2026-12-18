@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="معركة الكاميرا">
+<meta name="theme-color" content="#05070b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>معركة الكاميرا</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800;900&display=swap" rel="stylesheet">
 <style>
@@ -72,7 +78,10 @@ input{font:inherit;font-size:28px;font-weight:800;letter-spacing:8px;text-align:
     <button class="big" id="bHost">إنشاء غرفة</button>
     <button class="big alt" id="bJoin">انضمام بكود</button>
   </div>
-  <button class="big alt" id="bSolo" style="min-width:160px;font-size:15px;padding:10px 18px">تدريب لحالي</button>
+  <div class="row">
+    <button class="big alt" id="bSolo" style="min-width:160px;font-size:15px;padding:10px 18px">تدريب لحالي</button>
+    <button class="big alt" id="bFull" style="min-width:160px;font-size:15px;padding:10px 18px">⛶ ملء الشاشة</button>
+  </div>
   <div id="err"></div>
   <p class="small">شغّلها من سفاري، واسمح بالكاميرا. الأفضل التلفونين على نفس الواي فاي.</p>
 </section>
@@ -97,6 +106,17 @@ input{font:inherit;font-size:28px;font-weight:800;letter-spacing:8px;text-align:
   <p id="loadTxt">أول مرة تاخذ شوي</p>
   <p class="small" id="loadSec"></p>
   <button class="big alt" data-back style="min-width:140px;font-size:14px;padding:8px 16px">إلغاء</button>
+</section>
+
+<section id="a2hs" class="screen">
+  <h1 style="font-size:30px">ملء الشاشة في الآيفون</h1>
+  <p>سفاري في الآيفون ما يسمح لأي موقع يغطي الشاشة كاملة. الحل إنك تضيف اللعبة للشاشة الرئيسية، وتنفتح بعدها مثل التطبيق بدون أشرطة سفاري.</p>
+  <ol style="text-align:right;max-width:420px;margin:0;padding-inline-start:22px;line-height:1.9;font-size:16px">
+    <li>اضغط زر المشاركة <b>⬆︎</b> في سفاري.</li>
+    <li>اختار «إضافة إلى الشاشة الرئيسية».</li>
+    <li>اضغط «إضافة»، وافتح اللعبة من أيقونتها.</li>
+  </ol>
+  <button class="big" data-back>تمام</button>
 </section>
 
 <section id="end" class="screen">
@@ -166,7 +186,7 @@ async function loadModel(){
   try{
     $("loadTxt").textContent="٢/٣ أحمّل محرك الذكاء…";
     const fs=await wait(FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"),40000,"تحميل المحرك طوّل");
-    const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:d},runningMode:"VIDEO",numPoses:2,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
+    const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",delegate:d},runningMode:"VIDEO",numPoses:2,outputSegmentationMasks:true,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
     $("loadTxt").textContent="٣/٣ أحمّل نموذج كشف الجسم…";
     try{pose=await wait(PoseLandmarker.createFromOptions(fs,opts("GPU")),25000,"gpu")}
     catch(e){$("loadTxt").textContent="٣/٣ أجرب الطريقة الثانية (CPU)…";pose=await wait(PoseLandmarker.createFromOptions(fs,opts("CPU")),40000,"تحميل النموذج طوّل")}
@@ -179,14 +199,44 @@ async function prepare(){
 }
 
 /* ---------- projection (video -> screen, object-fit: cover) ---------- */
-function proj(){const W=innerWidth,H=innerHeight,vw=video.videoWidth||W,vh=video.videoHeight||H,s=Math.max(W/vw,H/vh);return{s,ox:(W-vw*s)/2,oy:(H-vh*s)/2,vw,vh}}
+function vw_(){return cv.clientWidth||innerWidth}function vh_(){return cv.clientHeight||innerHeight}
+function proj(){const W=vw_(),H=vh_(),vw=video.videoWidth||W,vh=video.videoHeight||H,s=Math.max(W/vw,H/vh);return{s,ox:(W-vw*s)/2,oy:(H-vh*s)/2,vw,vh}}
+
+/* person mask -> armour texture */
+const mk=document.createElement("canvas"),mctx=mk.getContext("2d");
+const tk=document.createElement("canvas"),tctx=tk.getContext("2d");
+let maskImg=null,maskOn=false,maskF=null,maskW=0,maskH=0,camo=null;
+function makeCamo(){const c=document.createElement("canvas");c.width=c.height=96;const g=c.getContext("2d");
+  g.fillStyle="#353b46";g.fillRect(0,0,96,96);const cols=["#2a2f38","#454c59","#232830","#4e5664"];
+  for(let i=0;i<26;i++){g.fillStyle=cols[i%4];g.beginPath();g.ellipse(Math.random()*96,Math.random()*96,6+Math.random()*14,4+Math.random()*9,Math.random()*3,0,7);g.fill()}
+  return tctx.createPattern(c,"repeat")}
+function buildMask(masks){
+  maskOn=false;if(!masks||!masks.length)return;
+  const m0=masks[0];maskW=m0.width;maskH=m0.height;
+  if(mk.width!==maskW||mk.height!==maskH){mk.width=tk.width=maskW;mk.height=tk.height=maskH;maskImg=mctx.createImageData(maskW,maskH);camo=null}
+  if(!camo)camo=makeCamo();
+  const n=maskW*maskH;if(!maskF||maskF.length!==n)maskF=new Float32Array(n);maskF.fill(0);
+  for(const m of masks){const f=m.getAsFloat32Array();for(let i=0;i<n;i++)if(f[i]>maskF[i])maskF[i]=f[i]}
+  const d=maskImg.data;
+  for(let i=0,j=0;i<n;i++,j+=4){const v=maskF[i];d[j+3]=v<.35?0:v>.65?255:((v-.35)/.3*255)|0}
+  mctx.putImageData(maskImg,0,0);
+  tctx.globalCompositeOperation="copy";tctx.drawImage(mk,0,0);
+  tctx.globalCompositeOperation="source-in";tctx.fillStyle=camo;tctx.fillRect(0,0,maskW,maskH);
+  tctx.globalCompositeOperation="source-over";maskOn=true;
+}
+function inMask(pt){if(!maskOn)return null;const p=proj(),x=Math.floor((pt.x-p.ox)/p.s*maskW/p.vw),y=Math.floor((pt.y-p.oy)/p.s*maskH/p.vh);
+  if(x<0||y<0||x>=maskW||y>=maskH)return false;return maskF[y*maskW+x]>.5}
 
 function detect(now){
-  if(!pose||video.readyState<2||now-lastDetect<55)return;
+  if(!pose||video.readyState<2||now-lastDetect<50)return;
   lastDetect=now;
   let r;try{r=pose.detectForVideo(video,now)}catch(e){return}
+  try{buildMask(r.segmentationMasks)}catch(e){maskOn=false}
+  try{r.segmentationMasks?.forEach(m=>m.close())}catch(e){}
   const p=proj();
-  people=(r.landmarks||[]).map(lm=>lm.map(k=>({x:p.ox+k.x*p.vw*p.s,y:p.oy+k.y*p.vh*p.s,v:k.visibility??1})));
+  const fresh=(r.landmarks||[]).map(lm=>lm.map(k=>({x:p.ox+k.x*p.vw*p.s,y:p.oy+k.y*p.vh*p.s,v:k.visibility??1})));
+  // smooth against previous frame (same order)
+  people=fresh.map((P,i)=>{const o=people[i];if(!o)return P;return P.map((k,j)=>{const q=o[j];if(!q||dist(k,q)>120)return k;return{x:q.x*.4+k.x*.6,y:q.y*.4+k.y*.6,v:k.v}})});
 }
 
 /* ---------- geometry ---------- */
@@ -215,6 +265,7 @@ function hitTest(pt){
     const b=body(P);
     if(b.head&&dist(pt,b.head)<=b.head.r*1.05)return{head:true,b};
     if(b.torso&&inPoly(pt,b.torso))best=best||{head:false,b};
+    if(!best&&inMask(pt))best={head:false,b};
     for(const[a,c]of b.limbs)if(segDist(pt,a,c)<b.unit*.2)best=best||{head:false,b};
   }
   return best;
@@ -224,13 +275,17 @@ function hitTest(pt){
 function drawSoldier(P,isTarget){
   const b=body(P),u=b.unit;
   ctx.lineCap="round";ctx.lineJoin="round";
-  // limbs
-  for(const[a,c]of b.limbs){ctx.strokeStyle="#3b4250";ctx.lineWidth=u*.32;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(c.x,c.y);ctx.stroke();
+  // limbs (only when no body mask)
+  if(!maskOn)for(const[a,c]of b.limbs){ctx.strokeStyle="#3b4250";ctx.lineWidth=u*.32;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(c.x,c.y);ctx.stroke();
     ctx.strokeStyle="#5a6272";ctx.lineWidth=u*.18;ctx.stroke()}
   // torso armour
   if(b.torso){const[ls,rs,hr,hl]=b.torso;
-    ctx.fillStyle="#2b313c";ctx.strokeStyle=isTarget?"#ff2d3d":"#8a93a3";ctx.lineWidth=3;
-    ctx.beginPath();ctx.moveTo(ls.x,ls.y);ctx.lineTo(rs.x,rs.y);ctx.lineTo(hr.x,hr.y);ctx.lineTo(hl.x,hl.y);ctx.closePath();ctx.globalAlpha=.82;ctx.fill();ctx.globalAlpha=1;ctx.stroke();
+    ctx.fillStyle="#262b34";ctx.strokeStyle="#5d6574";ctx.lineWidth=2;
+    // vest: inset from shoulders toward hips
+    const lerp=(a,c,t)=>({x:a.x+(c.x-a.x)*t,y:a.y+(c.y-a.y)*t});
+    const v1=lerp(ls,rs,.12),v2=lerp(rs,ls,.12),v3=lerp(hr,hl,.1),v4=lerp(hl,hr,.1);
+    const v2b=lerp(v2,v3,.08),v1b=lerp(v1,v4,.08);
+    ctx.beginPath();ctx.moveTo(v1b.x,v1b.y);ctx.lineTo(v2b.x,v2b.y);ctx.lineTo(v3.x,v3.y);ctx.lineTo(v4.x,v4.y);ctx.closePath();ctx.globalAlpha=maskOn?.9:.82;ctx.fill();ctx.globalAlpha=1;ctx.stroke();
     // vest plates
     const cx=(ls.x+rs.x+hr.x+hl.x)/4,cy=(ls.y+rs.y+hr.y+hl.y)/4;
     ctx.fillStyle="#454d5c";ctx.fillRect(cx-u*.3,cy-u*.35,u*.25,u*.3);ctx.fillRect(cx+u*.05,cy-u*.35,u*.25,u*.3);
@@ -247,12 +302,14 @@ function drawSoldier(P,isTarget){
 }
 
 function render(now){
-  const W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
+  const W=vw_(),H=vh_(),dpr=Math.min(devicePixelRatio||1,2);
   if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr}
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
   if(!st.playing&&!solo)return;
   const c={x:W/2,y:H/2},h=hitTest(c);
   $("cross").classList.toggle("lock",!!h);
+  if(maskOn&&people.length){const p=proj();ctx.save();if(h){ctx.shadowColor="#ff2d3d";ctx.shadowBlur=16}ctx.globalAlpha=.88;
+    ctx.drawImage(tk,p.ox,p.oy,p.vw*p.s,p.vh*p.s);ctx.restore()}
   for(const P of people)drawSoldier(P,!!h);
   marks=marks.filter(m=>now-m.t<350);
   for(const m of marks){ctx.strokeStyle=m.head?"#ffd23f":"#fff";ctx.lineWidth=3;const s=12;ctx.beginPath();
@@ -285,7 +342,7 @@ function fire(){
   if(st.reloading)return;
   if(st.ammo<=0){sfx.empty();reload();return}
   st.last=now;st.ammo--;st.muzzle=now;sfx.shot();
-  const h=hitTest({x:innerWidth/2,y:innerHeight/2});
+  const h=hitTest({x:vw_()/2,y:vh_()/2});
   if(h){const d=h.head?HEAD:BODY;marks.push({t:now,head:h.head,d});setTimeout(()=>h.head?sfx.head():sfx.hit(),40);
     if(solo){st.op-=d;if(st.op<=0){flash("تم! 🎯",900,"#ffd23f");st.op=MAXHP}}
     else send({t:"hit",d,head:h.head})}
@@ -377,6 +434,17 @@ $("bSolo").onclick=async()=>{
   try{await prepare()}catch(e){return}
   solo=true;st.ammo=MAG;st.op=MAXHP;st.alive=true;show(null);hud();flash("صوّب على أي شخص",1500);
 };
+/* ---------- fullscreen ---------- */
+const standalone=matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches||navigator.standalone===true;
+if(standalone)$("bFull").style.display="none";
+async function goFull(){
+  const el=document.documentElement,rf=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(document.fullscreenElement||document.webkitFullscreenElement||standalone)return true;
+  if(rf){try{await rf.call(el,{navigationUI:"hide"});try{await screen.orientation?.lock?.("landscape")}catch(e){}return true}catch(e){}}
+  return false;
+}
+$("bFull").onclick=async()=>{audio();if(!(await goFull()))show("a2hs")};
+for(const id of["bHost","bGo","bSolo"])$(id).addEventListener("click",()=>{goFull()},true);
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>{leave();show("home")});
 addEventListener("pagehide",()=>send({t:"bye"}));
 // keyboard for testing on desktop
